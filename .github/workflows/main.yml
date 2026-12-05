@@ -1,0 +1,33 @@
+name: Global Stock Scanner
+
+on:
+  schedule:
+    # 1. 港股掃描：香港時間 15:30 (UTC 07:30)
+    - cron: '30 7 * * 1-5'
+    # 2. 美股掃描：香港時間 03:30 (UTC 19:30)
+    - cron: '30 19 * * 1-5'
+  workflow_dispatch: 
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      
+      - name: Run HSI Scanner (Hong Kong)
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python hsi_bot.py
+        
+      - name: Run S&P 500 Scanner (USA)
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python bot.py
