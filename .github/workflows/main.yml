@@ -6,7 +6,7 @@ on:
     - cron: '30 7 * * 1-5'
     # 2. 美股掃描：香港時間 03:30 (UTC 19:30)
     - cron: '30 19 * * 1-5'
-  workflow_dispatch: 
+  workflow_dispatch:
 
 jobs:
   scan:
@@ -19,15 +19,22 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies
         run: pip install -r requirements.txt
-      
+
+      - name: Run Unit Tests
+        run: python -m unittest discover -v
+
       - name: Run HSI Scanner (Hong Kong)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MAX_AI_CANDIDATES: "5"
         run: python hsi_bot.py
-        
+
       - name: Run S&P 500 Scanner (USA)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MAX_AI_CANDIDATES: "5"
         run: python bot.py
