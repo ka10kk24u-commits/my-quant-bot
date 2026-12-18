@@ -13,6 +13,10 @@
 - `TELEGRAM_CHAT_ID`（必填：Telegram Chat ID）
 - `GEMINI_API_KEY`（建議設定：Gemini API Key；未設定時自動降級為純量化模式，不影響排程）
 
+## 可觀測性與歷史訊號勝率帳本 (`signal_ledger.py`)
+- **掃描執行摘要**：`hsi_bot.py` / `bot.py` 每次執行均於 Actions 日誌印出 `Stage 1 hits | AI evaluated (BUY / WATCH / REJECT)` 與 `[Notify] Sent N chunk(s) to Telegram (HTTP 200)`（全數遮罩敏感憑證）。
+- **歷史帳本與勝率檢核**：實戰訊號以同日去重格式寫入 `data/signal_ledger.jsonl`（由 GitHub Actions `signal-ledger` Artifact 保存 90 天），並支援透過 `evaluate_ledger_performance` / `format_ledger_summary` 比較 AI `BUY` 與 `REJECT` 後續報酬與停損觸發率。
+
 ## 本機測試與乾跑
 ```powershell
 python -m unittest discover -v
