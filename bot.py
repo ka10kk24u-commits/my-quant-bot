@@ -19,6 +19,7 @@ from ai_committee import (
     run_committee_batch,
     send_telegram_report,
 )
+from signal_ledger import append_signals
 
 warnings.filterwarnings("ignore")
 
@@ -57,15 +58,25 @@ def run_quant_scanner(dry_run: bool = False, max_tickers: int = 0) -> str:
             continue
 
     evaluated = run_committee_batch(setups)
+    ai_cnt = sum(1 for _, v in evaluated if v is not None)
+    buys = sum(1 for _, v in evaluated if v and v.verdict == "BUY")
+    watches = sum(1 for _, v in evaluated if v and v.verdict == "WATCH")
+    rejects = sum(1 for _, v in evaluated if v and v.verdict == "REJECT")
+    print(f"[S&P500] Stage 1 hits: {len(setups)} | AI evaluated: {ai_cnt} (BUY:{buys} WATCH:{watches} REJECT:{rejects})")
+
+    date_str = time.strftime("%Y-%m-%d")
     report = format_committee_report(
         "🤖 S&P 500 雙階段 AI 投資委員會戰報",
-        time.strftime("%Y-%m-%d"),
+        date_str,
         evaluated,
         "❌ 今日無符合超賣條件標的。",
     )
     if dry_run:
         print(report)
     else:
+        if evaluated:
+            added = append_signals(date_str, "US", evaluated)
+            print(f"[S&P500] Appended {added} record(s) to signal ledger.")
         send_telegram_report(report)
     return report
 

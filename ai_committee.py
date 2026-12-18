@@ -451,8 +451,9 @@ def send_telegram_report(message: str) -> bool:
         return False
 
     url = f"https://api.telegram.org/bot{token}/sendMessage"
+    chunks = chunk_telegram_message(message)
     all_ok = True
-    for part in chunk_telegram_message(message):
+    for part in chunks:
         payload = {"chat_id": chat_id, "text": part, "parse_mode": "HTML"}
         try:
             resp = requests.post(url, json=payload, timeout=15)
@@ -462,4 +463,6 @@ def send_telegram_report(message: str) -> bool:
         except Exception as exc:
             print(redact_log(f"[Notify] Error: {type(exc).__name__}"))
             all_ok = False
+    if all_ok and chunks:
+        print(redact_log(f"[Notify] Sent {len(chunks)} chunk(s) to Telegram (HTTP 200)"))
     return all_ok

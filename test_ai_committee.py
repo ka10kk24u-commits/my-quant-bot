@@ -1,14 +1,18 @@
 """Unit tests for Stage 1 indicators, Stage 2 AI Committee, and scanner integration."""
 
+import io
 import json
 import os
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 import pandas as pd
 
 import ai_committee
 import bot
 import hsi_bot
+import signal_ledger
 
 
 class _FakeResponse:
@@ -195,6 +199,44 @@ class TestAiCommittee(unittest.TestCase):
         ), patch.dict(os.environ, {"GEMINI_API_KEY": ""}, clear=False):
             out_us = bot.run_quant_scanner(dry_run=True)
             self.assertIn("AAPL", out_us)
+
+    def test_signal_ledger_dedup_eval_and_notify_log(self):
+        setup_a = ai_committee.StockSetup("AAPL", "US", "USD", 100.0, 90.0, 11.1, 25.0, 2.0, 96.0, 1.4, -3.0, -8.0)
+        setup_b = ai_committee.StockSetup("0700.HK", "HK", "HKD", 400.0, 350.0, 14.3, 27.0, 8.0, 380.0, 1.6, -2.0, -6.0)
+        v_buy = ai_committee.CommitteeVerdict("BUY", 8, 5.0, "Solid", "Macro", "Buy", "gemini-2.5-flash")
+        v_rej = ai_committee.CommitteeVerdict("REJECT", 7, 0.0, "Weak", "Downgrade", "Skip", "gemini-2.5-flash")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ledger_file = os.path.join(tmpdir, "data", "signal_ledger.jsonl")
+            added1 = signal_ledger.append_signals("2026-12-19", "US", [(setup_a, v_buy), (setup_b, v_rej)], ledger_file)
+            added2 = signal_ledger.append_signals("2026-12-19", "US", [(setup_a, v_buy)], ledger_file)
+            self.assertEqual(added1, 2)
+            self.assertEqual(added2, 0)
+
+            rows = signal_ledger.load_ledger(ledger_file)
+            self.assertEqual(len(rows), 2)
+            perf = signal_ledger.evaluate_ledger_performance(rows, lambda sym: 112.0 if sym == "AAPL" else 340.0)
+            self.assertEqual(perf["BUY"]["win_rate_pct"], 100.0)
+            self.assertEqual(perf["BUY"]["avg_ret_pct"], 12.0)
+            self.assertEqual(perf["REJECT"]["win_rate_pct"], 0.0)
+            self.assertEqual(perf["REJECT"]["stop_hits"], 1)
+            html_sum = signal_ledger.format_ledger_summary(perf)
+            self.assertIn("BUY", html_sum)
+            self.assertIn("REJECT", html_sum)
+
+        buf = io.StringIO()
+        with patch.dict(
+            os.environ,
+            {"TELEGRAM_TOKEN": "123456:SECRET_TOK_XYZ", "TELEGRAM_CHAT_ID": "-100555666"},
+            clear=False,
+        ), patch.object(ai_committee.requests, "post", return_value=_FakeResponse(200, {"ok": True})):
+            with redirect_stdout(buf):
+                ok = ai_committee.send_telegram_report("<b>Test</b>")
+        self.assertTrue(ok)
+        out = buf.getvalue()
+        self.assertIn("Sent 1 chunk(s) to Telegram (HTTP 200)", out)
+        self.assertNotIn("SECRET_TOK_XYZ", out)
+        self.assertNotIn("-100555666", out)
 
 
 if __name__ == "__main__":
